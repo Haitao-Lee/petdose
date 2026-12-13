@@ -1,0 +1,47 @@
+# Local datasets and patient-derived files
+data/
+nnUNet_raw/
+nnUNet_preprocessed/
+nnUNet_results/
+evaluation/
+*.nii
+*.nii.gz
+*.b2nd
+*.npy
+*.npz
+!models/pdec/*.npz
+*.pkl
+*.dcm
+*.nrrd
+*.mha
+*.mhd
+*.csv
+!configs/manifest.example.csv
+*.tsv
+*.jsonl
+patient_split.json
+splits_final.json
+case_id_map.json
+
+# Trained network weights and run artefacts
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.onnx
+*.log
+*.pid
+*.lock
+outputs/
+wandb/
+tensorboard/
+.cache/
+
+# Local environment and editor files
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

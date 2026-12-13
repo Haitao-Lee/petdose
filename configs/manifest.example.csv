@@ -1,0 +1,2 @@
+case_id,ct,pet,dose
+case_0001,../data/case_0001/ct.nii.gz,../data/case_0001/pet.nii.gz,../data/case_0001/dose.nii.gz
