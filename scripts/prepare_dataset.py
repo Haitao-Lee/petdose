@@ -130,7 +130,7 @@ def main() -> None:
         "regression_settings": {
             "loss_function": "region-weighted MSE",
             "global_max": global_max,
-            "unit": "Gy per fixed 1e8 simulated particles",
+            "unit": "GATE simulation scale (1e8 particles)",
         },
         "task_type": "regression",
     }
@@ -138,15 +138,15 @@ def main() -> None:
         "normalization_method": "global_max",
         "global_max": global_max,
         "epsilon": EPSILON,
-        "unit": "Gy per fixed 1e8 simulated particles",
-        "description": "Training labels are divided by global_max + epsilon; this is not a clinical activity/time calibration.",
+        "unit": "GATE simulation scale (1e8 particles)",
+        "description": "Training labels are divided by global_max + epsilon.",
         "dose_y_flipped": bool(args.flip_dose_y),
         "sample_count": len(records),
     }
     (output / "dataset.json").write_text(json.dumps(dataset, indent=2) + "\n", encoding="utf-8")
     (output / "dose_normalization_stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
     print(f"Prepared {len(records)} samples at {output}")
-    print(f"Fixed-simulation label global maximum: {global_max:.9g} Gy per 1e8 simulated particles")
+    print(f"Reference label global maximum: {global_max:.9g}")
     print(f"Dose Y-axis flip applied: {bool(args.flip_dose_y)}")
 
 

@@ -1,8 +1,8 @@
-"""Anatomy-Guided PET Modulation (AGPM) used by the released PETDose trainer.
 
-The gate receives CT and PET, applies a bounded modulation to the PET channel,
-and smooths the gate field with a fixed separable Gaussian-like kernel.
-"""
+
+
+
+
 
 import torch
 import torch.nn as nn
@@ -51,7 +51,7 @@ class AGPMWrapper(AGUAWrapper):
 
 
 class nnUNetTrainerDoseRegionPlainAGUA3(nnUNetTrainerDoseRegionPlain):
-    """BHWL + AGPM trainer; keep this legacy class ID for checkpoint discovery."""
+
     @staticmethod
     def build_network_architecture(plans_manager, configuration_manager, num_input_channels,
                                    num_output_channels, enable_deep_supervision=True):

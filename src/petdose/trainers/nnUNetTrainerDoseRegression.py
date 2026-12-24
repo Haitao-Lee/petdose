@@ -1,9 +1,9 @@
-"""Continuous-dose nnU-Net trainer and float-preserving data loader.
 
-Targets are normalized fixed-simulation dose labels. Validation metrics are
-reported after multiplication by the dataset global_max. The trainer does
-not convert labels to patient-specific, time-integrated clinical dose.
-"""
+
+
+
+
+
 
 import torch
 import torch.nn as nn
@@ -39,11 +39,11 @@ from batchgeneratorsv2.transforms.utils.random import RandomTransform
 
 
 class nnUNetDataLoaderDoseRegression(nnUNetDataLoader):
-    """
-    nnUNetDataLoader variant for regression: keeps the continuous float dose
-    target instead of casting seg to int16 (which truncates dose < 1 to 0)
-    and pads outside-volume with 0 (zero dose) instead of -1.
-    """
+
+
+
+
+
 
     def generate_train_batch(self):
         selected_keys = self.get_indices()
@@ -98,24 +98,24 @@ class nnUNetDataLoaderDoseRegression(nnUNetDataLoader):
 
 
 class nnUNetTrainerDoseRegression(nnUNetTrainer):
-    """Continuous-dose trainer with global-max normalization.
 
-Training uses the normalized float targets prepared in the raw dataset. The
-normalization constant is read from dose_normalization_stats.json and used to
-restore the fixed-simulation label scale for validation metrics. This class
-does not perform patient-specific activity or decay-time calibration.
-"""
+
+
+
+
+
+
 
     def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict, device: torch.device = torch.device('cuda')):
         super().__init__(plans=plans, configuration=configuration, fold=fold, dataset_json=dataset_json, device=device)
         self.is_regression = True
-        self.train_loss_history = []  # Track training losses
+        self.train_loss_history = []
 
-        # Load normalization statistics
+
         self.norm_stats = self._load_normalization_stats()
 
     def _load_normalization_stats(self):
-        """Load normalization statistics from JSON file"""
+
         from nnunetv2.paths import nnUNet_raw
         stats_file = Path(nnUNet_raw) / self.plans_manager.dataset_name / 'dose_normalization_stats.json'
 
@@ -135,47 +135,47 @@ does not perform patient-specific activity or decay-time calibration.
             )
 
     def _build_loss(self):
-        """Build regression loss function"""
-        # Use MSE loss for regression
+
+
         loss = nn.MSELoss(reduction='mean')
         print(f"[OK] Using regression loss function: MSE Loss")
         return loss
 
     def _do_i_compile(self):
-        """Disable torch.compile for Python 3.13+ compatibility"""
+
         return False
 
     def train_step(self, batch):
-        """
-        Override train_step to handle deep supervision for regression
-        """
+
+
+
         data = batch['data'].to(self.device, non_blocking=True)
 
-        # Handle target: could be a list (for deep supervision) or a single tensor
+
         target = batch['target']
         if isinstance(target, (list, tuple)):
-            # Use the first target (highest resolution)
+
             target = target[0].to(self.device, non_blocking=True, dtype=torch.float32)
         else:
             target = target.to(self.device, non_blocking=True, dtype=torch.float32)
 
-        # Forward pass
+
         output = self.network(data)
 
-        # Handle deep supervision: output is a list of predictions from different levels
-        # Use the first output (highest resolution) for loss computation
+
+
         if isinstance(output, (list, tuple)):
             output = output[0]
 
-        # Ensure output is the right shape for regression (should be [B, 1, ...])
-        # If network outputs multiple channels, take the first one (dose prediction)
-        if output.shape[1] > 1:
-            output = output[:, 1:2]  # Take channel 1 (dose), keep as [B, 1, ...]
 
-        # Compute loss (in normalized space)
+
+        if output.shape[1] > 1:
+            output = output[:, 1:2]
+
+
         loss = self.loss(output, target)
 
-        # Backward pass
+
         self.grad_scaler.scale(loss).backward()
         self.grad_scaler.unscale_(self.optimizer)
         torch.nn.utils.clip_grad_norm_(self.network.parameters(), max_norm=12.0)
@@ -183,59 +183,59 @@ does not perform patient-specific activity or decay-time calibration.
         self.grad_scaler.update()
         self.optimizer.zero_grad()
 
-        # Return dictionary with loss (nnUNet expects this format)
-        self.train_loss_history.append(loss.item())  # Track for epoch end
+
+        self.train_loss_history.append(loss.item())
         return {'loss': loss.item()}
 
     def validation_step(self, batch):
-        """
-        Validation step
 
-        Compute metrics on the fixed-simulation label scale
-        This allows us to see the actual prediction error in physical units.
-        """
+
+
+
+
+
         data = batch['data'].to(self.device, non_blocking=True)
 
-        # Handle target: could be a list (for deep supervision) or a single tensor
+
         target_normalized = batch['target']
         if isinstance(target_normalized, (list, tuple)):
             target_normalized = target_normalized[0].to(self.device, non_blocking=True, dtype=torch.float32)
         else:
             target_normalized = target_normalized.to(self.device, non_blocking=True, dtype=torch.float32)
 
-        # Forward pass (predict normalized Dose)
+
         output_normalized = self.network(data)
 
-        # Handle deep supervision: use the first output (highest resolution)
+
         if isinstance(output_normalized, (list, tuple)):
             output_normalized = output_normalized[0]
 
-        # Ensure output is the right shape for regression (should be [B, 1, ...])
-        if output_normalized.shape[1] > 1:
-            output_normalized = output_normalized[:, 1:2]  # Take channel 1 (dose)
 
-        # Compute loss in normalized space
+        if output_normalized.shape[1] > 1:
+            output_normalized = output_normalized[:, 1:2]
+
+
         loss = self.loss(output_normalized, target_normalized)
 
-        # Restore the fixed-simulation label scale
+
         global_max = self.norm_stats['global_max']
 
-        target_real = target_normalized * global_max  # Gy under the fixed simulation convention
-        output_real = output_normalized * global_max  # Predicted Gy under the fixed simulation convention
+        target_real = target_normalized * global_max
+        output_real = output_normalized * global_max
 
-        # Compute metrics on real scale
+
         mae = torch.abs(output_real - target_real).mean()
         rmse = torch.sqrt(nn.functional.mse_loss(output_real, target_real))
 
-        # Maximum absolute error
+
         max_ae = torch.abs(output_real - target_real).max()
 
-        # Baseline for reference: MAE of predicting all zeros (how hard the task is)
+
         baseline_mae = target_real.abs().mean()
 
-        # Foreground metrics: only voxels above 0.1% of the global max dose.
-        # Zero-dose background dominates the mean and makes relative error
-        # meaningless (division by ~0), so evaluate quality on dose regions only.
+
+
+
         fg_mask = target_real > 0.001 * global_max
         n_fg = fg_mask.sum()
         if n_fg > 0:
@@ -247,13 +247,13 @@ does not perform patient-specific activity or decay-time calibration.
             fg_mae = fg_rmse = fg_rel_err = torch.tensor(0.0, device=self.device)
             fg_mse_norm = torch.tensor(0.0, device=self.device)
 
-        # PSNR in normalized space (dose normalized to [0,1], data range = 1.0)
+
         eps = 1e-12
         psnr_all = 10 * torch.log10(1.0 / (loss + eps))
         psnr_fg = 10 * torch.log10(1.0 / (fg_mse_norm + eps))
 
-        # SSIM (on CPU, per sample, data range 1.0). Flat zero-dose regions make
-        # skimage return nan (zero variance); those are ignored via nanmean.
+
+
         ssim_all, ssim_fg = self._compute_ssim(output_normalized, target_normalized, fg_mask)
 
         return {
@@ -275,7 +275,7 @@ does not perform patient-specific activity or decay-time calibration.
 
     @staticmethod
     def _compute_ssim(pred, target, fg_mask):
-        """3D SSIM per batch sample; returns (ssim_all, ssim_fg) with nan ignored."""
+
         import warnings
         from skimage.metrics import structural_similarity
 
@@ -304,7 +304,7 @@ does not perform patient-specific activity or decay-time calibration.
                 float(np.nanmean(ssim_fg_list)) if ssim_fg_list else float('nan'))
 
     def on_validation_epoch_end(self, validation_outputs):
-        """Summarize metrics at the end of validation epoch"""
+
         avg_loss = np.mean([o['loss'] for o in validation_outputs])
         avg_mae = np.mean([o['mae_gy'] for o in validation_outputs])
         avg_rmse = np.mean([o['rmse_gy'] for o in validation_outputs])
@@ -319,10 +319,10 @@ does not perform patient-specific activity or decay-time calibration.
         avg_ssim_all = np.nanmean([o['ssim_all'] for o in validation_outputs])
         avg_ssim_fg = np.nanmean([o['ssim_fg'] for o in validation_outputs])
 
-        # Log validation loss to nnUNet's logger (critical for proper tracking)
+
         self.logger.log('val_losses', avg_loss, self.current_epoch)
 
-        # Log empty dice metrics to avoid errors in nnUNet's on_epoch_end
+
         self.logger.log('dice_per_class_or_region', [], self.current_epoch)
 
         print(f"\nValidation Metrics:")
@@ -332,37 +332,37 @@ does not perform patient-specific activity or decay-time calibration.
         print(f"  Dose voxels ({avg_fg_frac*100:.2f}% of all) - MAE: {avg_fg_mae:.3e} Gy per 1e8 particles | RMSE: {avg_fg_rmse:.3e} Gy per 1e8 particles | RelErr: {avg_fg_rel_err*100:.2f}%")
         print(f"  Quality - PSNR all: {avg_psnr_all:.1f} dB | PSNR dose: {avg_psnr_fg:.1f} dB | SSIM all: {avg_ssim_all:.4f} | SSIM dose: {avg_ssim_fg:.4f}")
 
-        # Return normalized-space loss for model selection
+
         return avg_loss
 
     def on_train_epoch_start(self):
-        """Reset training loss history at the start of each epoch"""
+
         self.train_loss_history = []
 
     def on_train_epoch_end(self, train_outputs):
-        """Log training loss at the end of each epoch"""
-        # Calculate average training loss
+
+
         avg_loss = np.mean([o['loss'] for o in train_outputs])
 
-        # Log to nnUNet's logger
+
         self.logger.log('train_losses', avg_loss, self.current_epoch)
 
-        # Print epoch summary
+
         print(f"\nEpoch {self.current_epoch} Summary:")
         print(f"  Train Loss: {avg_loss:.6f}")
 
     def get_training_transforms(
             self, patch_size, rotation_for_DA, deep_supervision_scales, mirror_axes, do_dummy_2d_data_aug,
             use_mask_for_norm=None, is_cascaded=False, foreground_labels=None, regions=None, ignore_label=None):
-        """
-        Copy of the base implementation, but with mode_seg='nearest' in the
-        SpatialTransform.
 
-        The default 'bilinear' mode with bg_style_seg_sampling=False iterates over
-        pd.unique(seg) and runs one grid_sample per unique value. For the
-        continuous float dose target that is millions of values -> effectively
-        an infinite hang (dataloader workers spin at 100% CPU for hours).
-        """
+
+
+
+
+
+
+
+
         transforms = []
         if do_dummy_2d_data_aug:
             ignore_axes = (0,)
@@ -504,7 +504,7 @@ does not perform patient-specific activity or decay-time calibration.
         return ComposeTransforms(transforms)
 
     def get_dataloaders(self):
-        """Same as base, but uses nnUNetDataLoaderDoseRegression (float dose target)."""
+
         if self.dataset_class is None:
             self.dataset_class = infer_dataset_class(self.preprocessed_dataset_folder)
 
@@ -568,25 +568,25 @@ does not perform patient-specific activity or decay-time calibration.
         return mt_gen_train, mt_gen_val
 
     def on_epoch_end(self):
-        """
-        Override base on_epoch_end.
 
-        The base implementation selects the 'best' checkpoint using ema_fg_dice,
-        which is only populated when mean_fg_dice is logged. For regression we
-        never log dice, so ema_fg_dice stays empty and the base code raises
-        IndexError. Instead we select the best checkpoint by validation loss.
-        """
+
+
+
+
+
+
+
         self.logger.log('epoch_end_timestamps', time(), self.current_epoch)
 
         self.print_to_log_file('train_loss', np.round(self.logger.get_value('train_losses', step=-1), decimals=4))
         self.print_to_log_file('val_loss', np.round(self.logger.get_value('val_losses', step=-1), decimals=4))
 
-        # handling periodic checkpointing
+
         current_epoch = self.current_epoch
         if (current_epoch + 1) % self.save_every == 0 and current_epoch != (self.num_epochs - 1):
             self.save_checkpoint(join(self.output_folder, 'checkpoint_latest.pth'))
 
-        # handle 'best' checkpointing by validation loss (regression, no dice)
+
         if self._best_ema is None or self.logger.get_value('val_losses', step=-1) < self._best_ema:
             self._best_ema = self.logger.get_value('val_losses', step=-1)
             self.print_to_log_file(f"Yayy! New best validation loss: {self._best_ema:.3e}")
@@ -599,7 +599,7 @@ does not perform patient-specific activity or decay-time calibration.
 
 
 class nnUNetTrainerDoseRegressionL1(nnUNetTrainerDoseRegression):
-    """Trainer using L1 Loss (MAE)"""
+
 
     def _build_loss(self):
         loss = nn.L1Loss(reduction='mean')
@@ -608,7 +608,7 @@ class nnUNetTrainerDoseRegressionL1(nnUNetTrainerDoseRegression):
 
 
 class nnUNetTrainerDoseRegressionSmoothL1(nnUNetTrainerDoseRegression):
-    """Trainer using Smooth L1 Loss (Huber Loss)"""
+
 
     def _build_loss(self):
         loss = nn.SmoothL1Loss(reduction='mean', beta=0.01)

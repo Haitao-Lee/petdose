@@ -1,10 +1,10 @@
-"""Bounded Hotspot-Weighted Loss (BHWL) trainers for continuous-dose nnU-Net.
 
-The released BHWL uses a binary hotspot weight derived per patch: threshold at
-20% of that patch's target maximum, dilate by one voxel, and assign weight 5
-inside the dilated region. The archived RegionPlain trainer keeps BHWL and
-disables peak oversampling; RegionPlain is retained as its historical nnU-Net ID.
-"""
+
+
+
+
+
+
 
 import torch
 import torch.nn as nn
@@ -27,12 +27,12 @@ from nnunetv2.training.nnUNetTrainer.nnUNetTrainerDoseRegression import (
 
 
 class nnUNetDataLoaderPeak(nnUNetDataLoaderDoseRegression):
-    """
-    nnUNetDataLoaderDoseRegression variant: force-foreground patches are centered
-    on high-dose voxels (dose > peak_threshold * per-case max dose).
 
-    peak_threshold=None disables peak sampling entirely (behaves like the parent).
-    """
+
+
+
+
+
 
     def __init__(self, *args, peak_threshold=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -60,7 +60,7 @@ class nnUNetDataLoaderPeak(nnUNetDataLoaderDoseRegression):
                         if case_max > 0:
                             mask = seg_np > (self.peak_threshold * case_max)
                             if mask.any():
-                                # class_locations rows are [0, x, y, z] (leading 0 = seg channel dim)
+
                                 coords = np.argwhere(mask)
                                 coords4 = np.zeros((len(coords), coords.shape[1] + 1), dtype=coords.dtype)
                                 coords4[:, 1:] = coords
@@ -107,17 +107,17 @@ class nnUNetDataLoaderPeak(nnUNetDataLoaderDoseRegression):
 
 
 class DoseWeightedCombinedLoss(nn.Module):
-    """L = MSE(pred, target) + loss_lambda * mean(target * (pred - target)^2)
 
-    The second term weights each voxel's squared error by its (normalized) dose,
-    so high-dose regions receive proportionally more gradient. With
-    loss_lambda=0 this reduces to plain MSE.
 
-    NOTE: value-proportional weighting (w = target) is biased. The optimum is
-    E[y^2]/E[y] = mu + sigma^2/mu >= mu, so it systematically OVERSHOOTS uncertain
-    hotspots (observed: PeakFull peak_ratio 1.014 -> 1.078). Prefer
-    BoundedHotspotWeightedLoss for peak attention.
-    """
+
+
+
+
+
+
+
+
+
 
     def __init__(self, loss_lambda):
         super().__init__()
@@ -133,20 +133,20 @@ class DoseWeightedCombinedLoss(nn.Module):
 
 
 class BoundedHotspotWeightedLoss(nn.Module):
-    """BHWL: bounded binary hotspot weighting instead of dose-value weighting.
 
-        L = mean(w * (pred - target)^2)
-        w = 1 + (region_weight - 1) * hot,   hot = dilate(target > region_frac * patch_max)
 
-    Rationale: weighting by the target *value* (w = target) shifts the minimizer
-    to E[y^2]/E[y] = mu + sigma^2/mu, which overshoots uncertain peaks. Here each
-    voxel gets one of two CONSTANT weights depending only on whether it is (or is
-    adjacent to) a high-dose hotspot. For a constant weight w over a region the
-    minimizer is still the plain conditional mean E[y|x]; the higher weight just
-    pulls gradient capacity toward the hotspot band without any multiplicative
-    upward bias. hot is computed from the batch target (per-sample), spatially
-    dilated (3x3x3 max-pool) so voxels just outside the spike also get up-weighted.
-    """
+
+
+
+
+
+
+
+
+
+
+
+
 
     def __init__(self, region_weight=5.0, region_frac=0.2):
         super().__init__()
@@ -154,22 +154,22 @@ class BoundedHotspotWeightedLoss(nn.Module):
         self.region_frac = float(region_frac)
 
     def forward(self, output, target):
-        # target: (B, 1, Z, Y, X) normalized dose
-        per_max = target.amax(dim=(2, 3, 4), keepdim=True)          # (B,1,1,1,1) per-sample case max
+
+        per_max = target.amax(dim=(2, 3, 4), keepdim=True)
         hot = (target >= self.region_frac * per_max).to(output.dtype)
-        hot = F.max_pool3d(hot, kernel_size=3, stride=1, padding=1)  # dilate by 1 voxel
+        hot = F.max_pool3d(hot, kernel_size=3, stride=1, padding=1)
         w = 1.0 + (self.region_weight - 1.0) * hot
         return (w * (output - target) ** 2).mean()
 
 
 class nnUNetTrainerDosePeakBase(nnUNetTrainerDoseRegression):
-    """
-    Base class for peak-aware ablations. Configuration via class attributes:
 
-      loss_lambda      coefficient of the dose-weighted loss term (0 = plain MSE)
-      peak_oversample  if True, force-foreground patches sample from high-dose voxels
-      peak_threshold   high-dose = dose > peak_threshold * per-case max dose
-    """
+
+
+
+
+
+
 
     loss_lambda = 3.0
     peak_oversample = True
@@ -188,9 +188,9 @@ class nnUNetTrainerDosePeakBase(nnUNetTrainerDoseRegression):
             f"peak_oversample={self.peak_oversample} peak_threshold={self.peak_threshold}")
 
     def get_dataloaders(self):
-        """Copy of nnUNetTrainerDoseRegression.get_dataloaders, but the training
-        loader is nnUNetDataLoaderPeak (validation loader is untouched so val
-        metrics stay comparable across ablations)."""
+
+
+
         if self.dataset_class is None:
             self.dataset_class = infer_dataset_class(self.preprocessed_dataset_folder)
 
@@ -259,30 +259,30 @@ class nnUNetTrainerDosePeakBase(nnUNetTrainerDoseRegression):
 
 
 class nnUNetTrainerDosePeakFull(nnUNetTrainerDosePeakBase):
-    """Full method: combined loss (lambda=3) + peak oversampling."""
+
     loss_lambda = 3.0
     peak_oversample = True
     peak_threshold = 0.2
 
 
 class nnUNetTrainerDosePeakLoss(nnUNetTrainerDosePeakBase):
-    """Ablation: combined loss only, no peak oversampling."""
+
     loss_lambda = 3.0
     peak_oversample = False
     peak_threshold = 0.2
 
 
 class nnUNetTrainerDosePeakSample(nnUNetTrainerDosePeakBase):
-    """Ablation: peak oversampling only, plain MSE loss."""
+
     loss_lambda = 0.0
     peak_oversample = True
     peak_threshold = 0.2
 
 
 class nnUNetTrainerDoseRegionW(nnUNetTrainerDosePeakBase):
-    """Improved method v2: unbiased region-weighted MSE (binary hotspot weights,
-    dilated) + peak oversampling. Replaces the value-weighted term of PeakFull
-    which overshot peaks (E[y^2]/E[y] bias)."""
+
+
+
 
     region_weight = 5.0
     region_frac = 0.2
@@ -303,14 +303,14 @@ class nnUNetTrainerDoseRegionW(nnUNetTrainerDosePeakBase):
 
 
 class nnUNetTrainerDoseRegionPlain(nnUNetTrainerDoseRegionW):
-    """Improved method v3: region-weighted MSE WITHOUT peak oversampling.
-    Ablations showed oversampling alone is harmful (Sample worse than baseline in
-    all groups) while the loss-side attention helps (PeakLoss nearly passes gates)."""
+
+
+
     peak_oversample = False
 
 
 class nnUNetTrainerDoseRegionPlainCTDropout(nnUNetTrainerDoseRegionPlain):
-    """RegionPlain + CT channel dropout (p=0.5): forces a PET-dominant solution, CT stays as optional context."""
+
     def train_step(self, batch):
         import torch
         if torch.rand(1).item() < 0.5:
