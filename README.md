@@ -8,6 +8,10 @@ PETDose estimates voxel-wise dose distributions from post-treatment PET/CT using
 - **Bounded Hotspot-Weighted Loss (BHWL)** weights squared errors in dilated reference hotspots during training.
 - **Progressive Dose Error Calibration (PDEC)** combines spatial refinement, regional calibration and low-dose calibration during inference.
 
+![PDEC spatial refinement, regional calibration and low-dose calibration](assets/pdec.png)
+
+*Progressive Dose Error Calibration (PDEC).*
+
 ## Installation
 
 ```bash
