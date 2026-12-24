@@ -12,6 +12,12 @@ PETDose estimates voxel-wise dose distributions from post-treatment PET/CT using
 
 *Progressive Dose Error Calibration (PDEC).*
 
+## Dose prediction examples
+
+![Dose maps, signed errors and dose–volume histograms for two examples](assets/case-level.png)
+
+*Dose predictions and DVHs compared with the MC reference. Dose and error maps are normalised for visualisation.*
+
 ## Installation
 
 ```bash
